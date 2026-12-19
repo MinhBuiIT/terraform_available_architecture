@@ -29,6 +29,7 @@ module "lb" {
   public_subnets = module.vpc.public_subnet_ids
   name_prefix    = local.name_prefix
   tag            = local.common_tags
+  environment    = var.environment
 }
 
 

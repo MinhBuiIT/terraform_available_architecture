@@ -20,3 +20,9 @@ variable "tag" {
 variable "vpc_id" {
   type = string
 }
+
+variable "environment" {
+  description = "Environment name (dev, staging, production)"
+  type        = string
+  default     = "dev"
+}
