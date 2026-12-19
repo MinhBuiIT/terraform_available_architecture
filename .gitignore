@@ -1,0 +1,41 @@
+# Local .terraform directories
+**/.terraform/*
+
+# .tfstate files
+*.tfstate
+*.tfstate.*
+
+# Crash log files
+crash.log
+crash.*.log
+
+# Exclude sensitive / auto-loaded tfvars files
+*.auto.tfvars
+*.tfvars.json
+*secret*.tfvars
+
+# Ignore plan files
+*.tfplan
+tfplan
+
+# Ignore override files
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Ignore CLI configuration files
+.terraformrc
+terraform.rc
+
+# JMeter generated results & reports (keep .jmx test plans)
+loadtest/*.jtl
+loadtest/*.csv
+loadtest/report/
+jmeter.log
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
