@@ -8,58 +8,56 @@ Dự án triển khai hạ tầng web **High Availability (HA)** trên AWS bằn
 
 ```mermaid
 flowchart TB
-    User["User / JMeter Load Test"]
-    SSM["AWS SSM Session Manager"]
-    CW["CloudWatch Alarm (CPU > 40%)"]
+    User(["User / JMeter Load Test"])
+    IGW["Internet Gateway"]
 
-    subgraph AWS["AWS Cloud (Region: us-east-1)"]
-        IGW["Internet Gateway"]
+    subgraph VPC["VPC (10.0.0.0/16) — Multi-AZ High Availability"]
+        ALB["Application Load Balancer + Target Group\nPublic Subnets | HTTP :80"]
 
-        subgraph VPC["VPC (10.0.0.0/16)"]
-            subgraph AZ1["Availability Zone 1"]
-                subgraph Pub1["Public Subnet 1 (10.0.1.0/24)"]
-                    ALB1["ALB Node 1"]
-                    NAT1["NAT Gateway 1 + EIP"]
-                end
-                subgraph Priv1["Private Subnet 1 (10.0.3.0/24)"]
-                    EC2_1["EC2 (t3.micro) - Docker Django :80"]
-                end
-            end
+        subgraph AZ1["Availability Zone 1 (us-east-1a)"]
+            NAT1["Public Subnet (10.0.1.0/24)\nNAT Gateway 1 + EIP"]
+            EC2_1["Private Subnet (10.0.3.0/24)\nEC2 t3.micro — Docker Django :80"]
+            EC2_1 -.->|"Outbound Internet"| NAT1
+        end
 
-            subgraph AZ2["Availability Zone 2"]
-                subgraph Pub2["Public Subnet 2 (10.0.2.0/24)"]
-                    ALB2["ALB Node 2"]
-                    NAT2["NAT Gateway 2 + EIP"]
-                end
-                subgraph Priv2["Private Subnet 2 (10.0.4.0/24)"]
-                    EC2_2["EC2 (t3.micro) - Docker Django :80"]
-                end
-            end
+        subgraph AZ2["Availability Zone 2 (us-east-1b)"]
+            NAT2["Public Subnet (10.0.2.0/24)\nNAT Gateway 2 + EIP"]
+            EC2_2["Private Subnet (10.0.4.0/24)\nEC2 t3.micro — Docker Django :80"]
+            EC2_2 -.->|"Outbound Internet"| NAT2
+        end
 
-            TG["ALB Target Group (HTTP :80)"]
-            ASG["Auto Scaling Group (min: 1 | desired: 2 | max: 5)"]
+        subgraph OPS["Auto Scaling & Management"]
+            ASG["Auto Scaling Group\nmin: 1 | desired: 2 | max: 5"]
+            CW["CloudWatch Alarm\nTarget Tracking CPU 40%"]
+            SSM["AWS SSM Session Manager\nIAM Role (No Port 22)"]
         end
     end
 
-    User -->|"HTTP :80"| IGW
-    IGW --> ALB1
-    IGW --> ALB2
-    ALB1 --> TG
-    ALB2 --> TG
-    TG -->|"SG: ALB Only (:80)"| EC2_1
-    TG -->|"SG: ALB Only (:80)"| EC2_2
+    User -->|"HTTP :80"| IGW --> ALB
+    ALB -->|"SG: ALB Only :80"| EC2_1
+    ALB -->|"SG: ALB Only :80"| EC2_2
 
-    EC2_1 -.->|"Outbound Internet"| NAT1
-    EC2_2 -.->|"Outbound Internet"| NAT2
-    NAT1 -.-> IGW
-    NAT2 -.-> IGW
+    ASG -.->|"Manage & Health Check"| EC2_1
+    ASG -.->|"Manage & Health Check"| EC2_2
+    CW -->|"Scale Out / Scale In"| ASG
+    SSM -.->|"Secure Shell"| ASG
 
-    ASG -.->|"Manages"| EC2_1
-    ASG -.->|"Manages"| EC2_2
-    CW -->|"Target Tracking Scale Out / In"| ASG
-    SSM -.->|"IAM Instance Profile (No Port 22)"| EC2_1
-    SSM -.->|"IAM Instance Profile (No Port 22)"| EC2_2
+    classDef entry fill:#1d4ed8,stroke:#1e40af,color:#ffffff
+    classDef public fill:#047857,stroke:#065f46,color:#ffffff
+    classDef private fill:#b45309,stroke:#92400e,color:#ffffff
+    classDef ops fill:#6d28d9,stroke:#5b21b6,color:#ffffff
+
+    class User,IGW,ALB entry
+    class NAT1,NAT2 public
+    class EC2_1,EC2_2 private
+    class ASG,CW,SSM ops
 ```
+
+**Luồng hoạt động chính:**
+1. **Inbound:** `User / JMeter` → `Internet Gateway` → `ALB (:80)` → phân tải đều xuống `EC2` ở 2 AZ (Security Group chỉ mở port 80 cho ALB).
+2. **Outbound:** `EC2` trong Private Subnet đi ra Internet (tải Docker image, cập nhật gói, kết nối SSM) qua `NAT Gateway` cùng AZ.
+3. **Auto Scaling:** `CloudWatch` theo dõi CPU trung bình; vượt `40%` trong 3 phút → `ASG` tự mở thêm EC2 (tối đa 5); thấp liên tục 15 phút → giảm về tối thiểu 1.
+4. **Quản trị:** Kết nối terminal vào EC2 qua `AWS SSM Session Manager`, không mở port 22.
 
 ---
 
@@ -128,7 +126,7 @@ terraform apply
 terraform output alb_url
 ```
 
-> **Lưu ý khi xóa hạ tầng (`terraform destroy`):** `aws_lb.this` hiện đang bật `enable_deletion_protection = true`. Cần đổi thành `false` và chạy `terraform apply` trước khi chạy `terraform destroy`.
+> **Lưu ý khi xóa hạ tầng (`terraform destroy`):** `enable_deletion_protection` trên `aws_lb.this` chỉ tự động bật khi `environment == "production"`. Ở `dev`/`staging` có thể chạy `terraform destroy` trực tiếp.
 
 ---
 

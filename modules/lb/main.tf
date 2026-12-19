@@ -29,7 +29,7 @@ resource "aws_lb" "this" {
   internal                   = false
   load_balancer_type         = "application"
   subnets                    = var.public_subnets
-  enable_deletion_protection = true
+  enable_deletion_protection = var.environment == "production"
   security_groups            = [aws_security_group.sg_lb.id]
   idle_timeout               = 60
 
